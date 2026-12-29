@@ -8,13 +8,51 @@ This component does not require, nor conflict with, the default Plex components.
  - Added support for Plex 'deep_links' in sensor attributes (Direct URLs to each TV Episode & Movie on Plex Web).
  - Added support for 'season_num' & 'episode_num' in sensor attributes for TV Episodes.
 
+## Startup and offline use
+
+This fork of [Plex Recently Added](https://github.com/custom-components/sensor.plex_recently_added)
+keeps the original integration domain, configuration entries, entity IDs and card format.
+Use only one installation for this domain. Keep your existing entry when changing versions.
+
+Sensors start with the last saved media list, or an empty list on the first run.
+They show `Offline` until Plex responds. The first refresh runs in the background,
+then Home Assistant polls every ten minutes. A failed library request retains
+that library's last results. If the entire server is unreachable, the sensors
+stay offline with their last successful media.
+
+The integration still asks TMDB for movie and show metadata. It looks up only
+titles selected for the sensors. Episodes of a series share a lookup. Search
+matches last seven days, details last one day and unsuccessful requests are
+retried after one hour. Plex ratings and genres have priority.
+
+Home Assistant saves a private cache per entry. It contains library names,
+recent media details and TMDB results. Artwork links are signed in memory.
+Changing the entry configuration invalidates the snapshot. Removing the
+entry deletes its cache.
+
+### Debug timings
+
+To measure setup, merge this setting into the existing logger configuration
+and restart Home Assistant. Remove the override when finished.
+
+```yaml
+logger:
+  logs:
+    custom_components.plex_recently_added: debug
+```
+
+Compare `Setup complete` with `Initial refresh completed`. The latter includes
+network activity in the background. The debug log also shows cache loading,
+platform registration, library requests, selection, TMDB cache hits and misses,
+request counts and later refresh durations.
+
 ### Issues
 Read through these two resources before posting issues to GitHub or the forums.
  - [upcoming-media-card troubleshooting guide](https://github.com/custom-cards/upcoming-media-card/blob/master/troubleshooting.md)
  - [@thomasloven's lovelace guide](https://github.com/thomasloven/hass-config/wiki/Lovelace-Plugins).
 
 ## Installation:
-1. Install this component by copying [these files](https://github.com/custom-components/sensor.plex_recently_added/tree/master/custom_components/plex_recently_added) to `custom_components/plex_recently_added/`.
+1. Install this component by copying [these files](https://github.com/tjuuljensen/sensor.plex_recently_added/tree/master/custom_components/plex_recently_added) to `custom_components/plex_recently_added/`.
 2. Install the card: [Upcoming Media Card](https://github.com/custom-cards/upcoming-media-card)
 3. Add the code for the card to your `ui-lovelace.yaml`.
 4. **You will need to restart after installation for the component to start working.**

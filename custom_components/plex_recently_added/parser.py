@@ -1,37 +1,30 @@
-from xml.etree import ElementTree
-import os
-import hashlib
-from urllib.parse import urlparse
-import aiohttp
-import aiofiles
+# Modified for the tjuuljensen fork of Plex Recently Added, version 0.6.3.
 import re
 import math
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from homeassistant.core import HomeAssistant
 from homeassistant.components.http.auth import async_sign_path
 from time import time
 
+from .const import SIGN_URL_TTL_MINUTES
+
 # Stable signed-path cache: prevents new URLs on each 10-min refresh
 # Re-signs only when near expiry, so browsers don't re-download unchanged images.
-_SIGNED_URL_CACHE = {}           # key: raw_path (without authSig), value: (signed_url, expires_epoch)
 _STALE_MARGIN_SEC = 24 * 3600    # renew 1 day before expiry to be safe
 
 def _stable_signed_path(hass: HomeAssistant, raw_path: str, ttl_minutes: int) -> str:
     now = time()
-    entry = _SIGNED_URL_CACHE.get(raw_path)
+    cache = hass.data.setdefault("plex_recently_added_signed_paths", {})
+    entry = cache.get(raw_path)
     if entry:
         signed_url, exp = entry
         if exp - now > _STALE_MARGIN_SEC:
             return signed_url
     # Sign a fresh URL and remember its approximate expiry
     signed = async_sign_path(hass, raw_path, timedelta(minutes=ttl_minutes))
-    _SIGNED_URL_CACHE[raw_path] = (signed, now + ttl_minutes * 60)
+    cache[raw_path] = (signed, now + ttl_minutes * 60)
     return signed
 
-from .const import SIGN_URL_TTL_MINUTES
-
-import logging
-_LOGGER = logging.getLogger(__name__)
 
 def parse_library(root):
     output = []
@@ -66,7 +59,8 @@ def parse_library(root):
     return output
 
 def extract_metadata_and_type(path):
-    if not path: return None
+    if not path:
+        return None
     pattern = re.compile(r"/library/metadata/(\d+)/(thumb|art)/(\d+)")
     match = pattern.search(path)
     
@@ -79,7 +73,7 @@ def extract_metadata_and_type(path):
 def parse_data(hass: HomeAssistant, data, max, base_url, token, identifier, section_key, images_base_url, is_all = False):
     if is_all:
         sorted_data = []
-        for k in data.keys():
+        for k in data:
             type_sorted = sorted(data[k], key=lambda i: i['addedAt'], reverse=True)[:max]
             sorted_data += type_sorted
         sorted_data = sorted(sorted_data, key=lambda i: i['addedAt'], reverse=True)
@@ -87,7 +81,6 @@ def parse_data(hass: HomeAssistant, data, max, base_url, token, identifier, sect
         sorted_data = sorted(data, key=lambda i: i['addedAt'], reverse=True)[:max]
 
     output = []
-    valid_images = set()
     for item in sorted_data:
         media_type_map = {'movie': ('thumb', 'art'), 'episode': ('grandparentThumb', 'grandparentArt')}
         thumb_key, art_key = media_type_map.get(item['type'], ('thumb', 'grandparentArt'))
@@ -102,7 +95,7 @@ def parse_data(hass: HomeAssistant, data, max, base_url, token, identifier, sect
             continue
         data_output = {}
 
-        data_output["airdate"] = datetime.utcfromtimestamp(int(item.get("addedAt", 0))).strftime('%Y-%m-%dT%H:%M:%SZ')
+        data_output["airdate"] = datetime.fromtimestamp(int(item.get("addedAt", 0)), UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
         data_output["aired"] = item.get("originallyAvailableAt", "")
         data_output["release"] = '$day, $date $time'
         data_output["flag"] = "viewCount" not in item

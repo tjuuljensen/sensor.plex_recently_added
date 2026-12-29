@@ -1,5 +1,8 @@
+# Modified for the tjuuljensen fork of Plex Recently Added, version 0.6.3.
 from homeassistant.core import HomeAssistant
+
 from .plex_api import PlexApi
+
 
 async def setup_client(
     hass: HomeAssistant,
@@ -14,7 +17,19 @@ async def setup_client(
     section_libraries: list,
     exclude_keywords: list,
 ):
-    client = PlexApi(hass, name, ssl, token, max, on_deck, host, port, section_types, section_libraries, exclude_keywords)
+    client = PlexApi(
+        hass,
+        name,
+        ssl,
+        token,
+        max,
+        on_deck,
+        host,
+        port,
+        section_types,
+        section_libraries,
+        exclude_keywords,
+    )
 
-    await client.update()
+    await client.discover()
     return client

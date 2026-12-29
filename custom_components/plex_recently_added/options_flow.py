@@ -1,3 +1,4 @@
+# Modified for the tjuuljensen fork of Plex Recently Added, version 0.6.3.
 from typing import Any
 from homeassistant.config_entries import OptionsFlow, ConfigEntry, ConfigFlowResult
 import voluptuous as vol
@@ -48,7 +49,11 @@ class PlexOptionFlow(OptionsFlow):
                 CONF_EXCLUDE_KEYWORDS: user_input.get(CONF_EXCLUDE_KEYWORDS, []),
                 CONF_ON_DECK: user_input.get(CONF_ON_DECK, False),
             }
-            self.hass.config_entries.async_update_entry(self._config_entry, data=updated_data, minor_version=0, version=1)
+            # Updating both the entry and the options used to fire two reloads.
+            # Schedule once here. The reconfigure flow handles its own reload.
+            manager = self.hass.config_entries
+            if manager.async_update_entry(self._config_entry, data=updated_data):
+                manager.async_schedule_reload(self._config_entry.entry_id)
 
             return self.async_create_entry(title="", data=updated_data)
 

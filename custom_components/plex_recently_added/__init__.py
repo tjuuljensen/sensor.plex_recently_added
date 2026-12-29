@@ -1,74 +1,83 @@
+# Modified for the tjuuljensen fork of Plex Recently Added, version 0.6.3.
+"""Plex Recently Added."""
+
+import logging
+from time import perf_counter
+
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.const import (
+    CONF_API_KEY,
+    CONF_HOST,
     CONF_NAME,
-    CONF_API_KEY, 
-    CONF_HOST, 
     CONF_PORT,
-    CONF_SSL
+    CONF_SSL,
+    Platform,
 )
+from homeassistant.core import HomeAssistant
 
 from .const import (
-    DOMAIN, 
-    CONF_TOKEN,
-    CONF_MAX,
-    CONF_SECTION_TYPES,
-    CONF_SECTION_LIBRARIES,
     CONF_EXCLUDE_KEYWORDS,
-    CONF_ON_DECK
+    CONF_MAX,
+    CONF_ON_DECK,
+    CONF_SECTION_LIBRARIES,
+    CONF_SECTION_TYPES,
+    DOMAIN,
 )
-
-from .coordinator import PlexDataCoordinator
-from .helpers import setup_client
-from .plex_api import (
-    FailedToLogin,
-)
+from .coordinator import PlexDataCoordinator, cache_store
+from .plex_api import PlexApi
 from .redirect import ImagesRedirect
 
-PLATFORMS = [
-    Platform.SENSOR
-]
+PLATFORMS = [Platform.SENSOR]
+_LOGGER = logging.getLogger(__name__)
+
 
 async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
-    try:
-        client = await setup_client(
-            hass,
-            config_entry.data[CONF_NAME],
-            config_entry.data[CONF_SSL],
-            config_entry.data[CONF_API_KEY],
-            config_entry.data[CONF_MAX],
-            config_entry.data[CONF_ON_DECK],
-            config_entry.data[CONF_HOST],
-            config_entry.data[CONF_PORT],
-            config_entry.data.get(CONF_SECTION_TYPES, []),
-            config_entry.data.get(CONF_SECTION_LIBRARIES, []),
-            config_entry.data.get(CONF_EXCLUDE_KEYWORDS, []),
-        )
-    except FailedToLogin as err:
-        raise ConfigEntryNotReady("Failed to Log-in") from err
-    coordinator = PlexDataCoordinator(hass, client)
+    """Load cached sensors before connecting to Plex or TMDB."""
+    started = perf_counter()
+    data = config_entry.data
+    client = PlexApi(
+        hass,
+        data[CONF_NAME],
+        data[CONF_SSL],
+        data[CONF_API_KEY],
+        data[CONF_MAX],
+        data[CONF_ON_DECK],
+        data[CONF_HOST],
+        data[CONF_PORT],
+        data.get(CONF_SECTION_TYPES, []),
+        data.get(CONF_SECTION_LIBRARIES, []),
+        data.get(CONF_EXCLUDE_KEYWORDS, []),
+    )
+    coordinator = PlexDataCoordinator(hass, config_entry, client)
+    await coordinator.restore()
+    entries = hass.data.setdefault(DOMAIN, {})
+    entries[config_entry.entry_id] = coordinator
 
+    def cleanup():
+        entries.pop(config_entry.entry_id, None)
+
+    config_entry.async_on_unload(cleanup)
     hass.http.register_view(ImagesRedirect(hass, config_entry))
-    await coordinator.async_config_entry_first_refresh()
-    hass.data.setdefault(DOMAIN, {})[config_entry.entry_id] = coordinator
-
+    platform_start = perf_counter()
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
-    config_entry.async_on_unload(config_entry.add_update_listener(update_listener))
-
+    ready = perf_counter()
+    _LOGGER.debug(
+        "Setup complete in %.3f s (platforms %.3f s), scheduling initial refresh",
+        ready - started,
+        ready - platform_start,
+    )
+    # A debounced request can schedule an additional foreground task.
+    config_entry.async_create_background_task(
+        hass, coordinator.async_refresh(), "Plex Recently Added initial refresh"
+    )
     return True
 
-async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
-    """Unload Plex config entry."""
-    if unload_ok := await hass.config_entries.async_unload_platforms(
-        config_entry, PLATFORMS
-    ):
-        del hass.data[DOMAIN][config_entry.entry_id]
-        if not hass.data[DOMAIN]:
-            del hass.data[DOMAIN]
-    return unload_ok
 
-async def update_listener(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
-    """Handle options update."""
-    await hass.config_entries.async_reload(config_entry.entry_id)
+async def async_unload_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
+    """The config entry owns the coordinator and the initial task."""
+    return await hass.config_entries.async_unload_platforms(config_entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove private cached media only when the entry is deleted."""
+    await cache_store(hass, entry).async_remove()

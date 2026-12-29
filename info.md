@@ -1,7 +1,9 @@
 This component feeds [Upcoming Media Card](./146783593) with Plex's recently added media.
 
+This fork of [Plex Recently Added](https://github.com/custom-components/sensor.plex_recently_added) loads cached media at startup and refreshes it in the background. Keep your existing configuration entry and install only one copy of this integration.
+
 ## Installation:
-1. Install this component by copying [these files](https://github.com/custom-components/sensor.plex_recently_added/tree/master/custom_components/plex_recently_added) to `custom_components/plex_recently_added/`.
+1. Install this component by copying [these files](https://github.com/tjuuljensen/sensor.plex_recently_added/tree/master/custom_components/plex_recently_added) to `custom_components/plex_recently_added/`.
 2. Install the card: [Upcoming Media Card](https://github.com/custom-cards/upcoming-media-card)
 3. Add the code for the card to your `ui-lovelace.yaml`.
 4. **You will need to restart after installation for the component to start working.**

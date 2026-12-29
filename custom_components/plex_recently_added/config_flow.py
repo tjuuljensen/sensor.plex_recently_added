@@ -1,3 +1,4 @@
+# Modified for the tjuuljensen fork of Plex Recently Added, version 0.6.3.
 from typing import Any
 import voluptuous as vol
 
@@ -83,7 +84,7 @@ class PlexConfigFlow(ConfigFlow, domain=DOMAIN):
                     user_input.get(CONF_SECTION_LIBRARIES, []),
                     user_input.get(CONF_EXCLUDE_KEYWORDS, []),
                 )
-            except FailedToLogin as err:
+            except FailedToLogin:
                 errors = {'base': 'failed_to_login'}
             else:
                 return self.async_create_entry(title=user_input[CONF_NAME] if len(user_input[CONF_NAME]) > 0 else DEFAULT_NAME, data=user_input)
@@ -113,7 +114,7 @@ class PlexConfigFlow(ConfigFlow, domain=DOMAIN):
                     user_input.get(CONF_SECTION_LIBRARIES, []),
                     user_input.get(CONF_EXCLUDE_KEYWORDS, []),
                 )
-            except FailedToLogin as err:
+            except FailedToLogin:
                 errors = {'base': 'failed_to_login'}
             else:
                 return self.async_update_reload_and_abort(
