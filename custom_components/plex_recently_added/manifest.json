@@ -2,6 +2,7 @@
   "domain": "plex_recently_added",
   "name": "Plex Recently Added",
   "after_dependencies": ["http"],
+  "categories": ["media_entertainment.tv_streaming"],
   "codeowners": ["@tjuuljensen"],
   "config_flow": true,
   "dependencies": [],
